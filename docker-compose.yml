@@ -1,0 +1,22 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: petronas_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: petronas
+      POSTGRES_PASSWORD: petronas
+      POSTGRES_DB: petronas
+      TZ: America/Sao_Paulo
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U petronas -d petronas"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  pgdata:
