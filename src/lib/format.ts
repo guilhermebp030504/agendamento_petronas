@@ -5,8 +5,10 @@ export function fmtTime(iso: string | Date) {
   return new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: TZ }).format(new Date(iso));
 }
 
+export const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
 export function fmtDateLong(iso: string | Date) {
-  return new Intl.DateTimeFormat("pt-BR", { weekday: "long", day: "2-digit", month: "long", timeZone: TZ }).format(new Date(iso));
+  return cap(new Intl.DateTimeFormat("pt-BR", { weekday: "long", day: "2-digit", month: "long", timeZone: TZ }).format(new Date(iso)));
 }
 
 export function fmtDateTime(iso: string | Date) {

@@ -102,5 +102,6 @@ export const manualBlockSchema = z.object({
 
 export const completeSchema = z.object({
   recordedKm: z.coerce.number().int().min(0, "KM inválida.").max(5_000_000, "KM inválida."),
-  completedAt: z.string().datetime().optional(),
+  /** Data/hora local da loja "YYYY-MM-DDTHH:mm" (input datetime-local) */
+  completedAt: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, "Data/hora de execução inválida.").optional(),
 });

@@ -5,6 +5,7 @@ import { publishAdminEvent } from "@/lib/events";
 import { fmtDateTime } from "@/lib/format";
 import { handle, HttpError, json, parseBody } from "@/lib/http";
 import { appointmentInclude, reserveSlot, serializeAppointment } from "@/lib/scheduling";
+import { storeLocalToUtc } from "@/lib/time";
 import { completeSchema } from "@/lib/validators";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -29,7 +30,9 @@ export const PATCH = handle(async (req: Request, { params }: Ctx) => {
   if (body.action === "complete") {
     if (appt.status === "CANCELED") throw new HttpError(409, "Agendamento cancelado não pode ser concluído.");
     if (appt.type === "MANUAL_BLOCK" && !appt.lubricatorId) throw new HttpError(409, "Bloqueio de horário não pode ser concluído.");
-    const completedAt = body.completedAt ? new Date(body.completedAt) : new Date();
+    const completedAt = body.completedAt
+      ? storeLocalToUtc(body.completedAt.slice(0, 10), Number(body.completedAt.slice(11, 13)), Number(body.completedAt.slice(14, 16)))
+      : new Date();
     if (completedAt.getTime() > Date.now() + 5 * 60_000) throw new HttpError(422, "A data de execução não pode estar no futuro.");
     const updated = await prisma.appointment.update({
       where: { id },

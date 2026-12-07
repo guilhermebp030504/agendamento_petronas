@@ -189,6 +189,7 @@ export function serializeAppointment(a: AppointmentWithRelations) {
     status: a.status,
     startsAt: a.startsAt.toISOString(),
     customer: a.customer,
+    lubricatorId: a.lubricatorId,
     walkInName: a.walkInName,
     walkInPhone: a.walkInPhone,
     lubricator: a.lubricator,

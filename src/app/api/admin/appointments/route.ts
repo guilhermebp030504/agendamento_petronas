@@ -2,9 +2,45 @@ import { prisma } from "@/lib/db";
 import { requireAdmin } from "@/lib/admin";
 import { publishAdminEvent } from "@/lib/events";
 import { fmtDateTime } from "@/lib/format";
-import { handle, json, parseBody } from "@/lib/http";
+import { handle, HttpError, json, parseBody } from "@/lib/http";
 import { appointmentInclude, reserveSlot, resolveServiceIds, serializeAppointment } from "@/lib/scheduling";
 import { manualBlockSchema } from "@/lib/validators";
+
+export const dynamic = "force-dynamic";
+
+/**
+ * Polling de segurança das notificações do painel.
+ * ?since=ISO -> agendamentos ONLINE criados depois de `since`
+ * ?upcomingMinutes=N -> agendamentos ativos que começam nos próximos N minutos
+ */
+export const GET = handle(async (req: Request) => {
+  await requireAdmin();
+  const url = new URL(req.url);
+  const since = url.searchParams.get("since");
+  const upcoming = Math.min(Number(url.searchParams.get("upcomingMinutes") ?? 0), 180);
+  const sinceDate = since ? new Date(since) : null;
+  if (sinceDate && Number.isNaN(sinceDate.getTime())) throw new HttpError(422, "Parâmetro since inválido.");
+  const now = new Date();
+
+  const [recent, soon] = await Promise.all([
+    sinceDate
+      ? prisma.appointment.findMany({
+          where: { type: "ONLINE", createdAt: { gt: sinceDate } },
+          include: appointmentInclude,
+          orderBy: { createdAt: "asc" },
+          take: 20,
+        })
+      : [],
+    upcoming > 0
+      ? prisma.appointment.findMany({
+          where: { status: "SCHEDULED", lubricatorId: { not: null }, startsAt: { gt: now, lte: new Date(now.getTime() + upcoming * 60_000) } },
+          include: appointmentInclude,
+          orderBy: { startsAt: "asc" },
+        })
+      : [],
+  ]);
+  return json({ serverTime: now.toISOString(), recent: recent.map(serializeAppointment), upcoming: soon.map(serializeAppointment) });
+});
 
 /**
  * Atendimento presencial / bloqueio manual. Não aplica a carência de 4h.
