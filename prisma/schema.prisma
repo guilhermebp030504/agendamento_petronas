@@ -47,13 +47,13 @@ model Customer {
   id        String   @id @default(uuid()) @db.Uuid
   name      String
   email     String   @unique
-  phone     String
+  /// Só dígitos, com DDD e sem DDI (ex.: 11912345678). Único: usado no login.
+  phone     String   @unique
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   appointments Appointment[]
 
-  @@index([phone])
   @@map("customers")
 }
 

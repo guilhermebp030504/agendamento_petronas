@@ -1,6 +1,7 @@
 import "server-only";
 import { getAdminSession } from "./auth";
 import { HttpError } from "./http";
+import { assertRateLimit, resetRateLimit } from "./rate-limit";
 
 export async function requireAdmin() {
   const s = await getAdminSession();
@@ -8,18 +9,10 @@ export async function requireAdmin() {
   return s;
 }
 
-/** Limitador simples em memória para tentativas de login (por chave, ex.: IP+email). */
-const g = globalThis as unknown as { __loginAttempts?: Map<string, number[]> };
-const attempts = (g.__loginAttempts ??= new Map<string, number[]>());
-
-export function assertLoginRate(key: string, max = 5, windowMs = 60_000) {
-  const now = Date.now();
-  const list = (attempts.get(key) ?? []).filter((t) => now - t < windowMs);
-  if (list.length >= max) throw new HttpError(429, "Muitas tentativas. Aguarde 1 minuto e tente novamente.");
-  list.push(now);
-  attempts.set(key, list);
+export function assertLoginRate(key: string) {
+  assertRateLimit(`admin:${key}`, 5, 60_000, "Muitas tentativas. Aguarde 1 minuto e tente novamente.");
 }
 
 export function resetLoginRate(key: string) {
-  attempts.delete(key);
+  resetRateLimit(`admin:${key}`);
 }

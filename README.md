@@ -18,7 +18,7 @@ npm run dev                     # http://localhost:3000
 
 | Área | URL | Acesso |
 |---|---|---|
-| Cliente | `http://localhost:3000` | nome, e-mail e WhatsApp (sem senha) |
+| Cliente | `http://localhost:3000` | cadastro com nome, e-mail e WhatsApp; login só com e-mail **ou** telefone (sem senha) |
 | Painel | `http://localhost:3000/admin` | `admin@petronas.local` / `Admin@123` (definidos no `.env`) |
 
 > **Troque a senha do admin padrão** antes de ir para produção. Para isso, altere `ADMIN_SEED_*` antes do seed ou atualize o hash na tabela `admins`.
@@ -69,7 +69,7 @@ src/middleware.ts       proteção de /admin e /api/admin (JWT)
 
 **Cliente**
 
-- Identificação sem senha: o cadastro é criado ou recuperado pelo e-mail, e o telefone precisa conferir.
+- Cadastro com nome, e-mail e telefone, ambos únicos. O login é sem senha e usa só o e-mail **ou** o telefone, que é aceito em qualquer formato (`(11) 91234-5678`, `+55 11 91234-5678` etc.). Se o login não achar o cadastro, a tela leva para o cadastro já preenchida.
 - Calendário de 30 dias com a contagem de horários livres e a grade de horários, mostrando o motivo de cada indisponibilidade.
 - Escolha do lubrificador (foto + nome) ou "Qualquer profissional disponível". Nesse caso, o sistema atribui o menos ocupado do dia.
 - Dados do veículo com autocompletar pela **Tabela FIPE**, via proxy `/api/fipe/*` com cache de 12h e timeout de 6s. Se a API falhar, o formulário cai para **preenchimento manual**, que também pode ser escolhido pelo usuário.
@@ -93,5 +93,5 @@ src/middleware.ts       proteção de /admin e /api/admin (JWT)
 
 - **Notificações em várias instâncias:** o barramento de eventos (`src/lib/events.ts`) fica em memória e serve para uma instância. Para escalar horizontalmente, troque por `LISTEN/NOTIFY` do PostgreSQL ou Redis. O polling de 30s continua funcionando mesmo sem isso.
 - **Uploads:** as fotos ficam em `UPLOAD_DIR` (padrão `./uploads`). Em container, monte um volume persistente nesse caminho.
-- **Segurança do login sem senha:** quem souber o e-mail e o telefone de um cliente consegue gerenciar os agendamentos dele. Se precisar de mais segurança, o próximo passo é a verificação por código (e-mail/WhatsApp).
+- **Segurança do login sem senha:** quem souber o e-mail **ou** o telefone de um cliente consegue ver, remarcar e cancelar os agendamentos dele. As tentativas têm limite por IP (10 logins e 5 cadastros por minuto). Se precisar de mais segurança, o próximo passo é enviar um código de verificação por e-mail ou WhatsApp no login.
 - **Fora do escopo da v1:** "Leve e Traz".

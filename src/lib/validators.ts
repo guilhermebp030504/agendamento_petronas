@@ -6,12 +6,44 @@ export const onlyDigits = (s: string) => s.replace(/\D/g, "");
 export const dateStr = z.string().refine(isValidDateStr, "Data inválida (use AAAA-MM-DD).");
 export const timeStr = z.string().refine(isValidTimeStr, "Horário inválido (use HH:mm).");
 
-export const customerLoginSchema = z.object({
+/**
+ * Normaliza telefone brasileiro para só dígitos, sem o DDI 55.
+ * Ex.: "+55 (11) 91234-5678" -> "11912345678"
+ */
+export function normalizePhone(v: string): string {
+  const d = onlyDigits(v);
+  return (d.length === 12 || d.length === 13) && d.startsWith("55") ? d.slice(2) : d;
+}
+
+const phoneSchema = z.string().transform(normalizePhone)
+  .refine((p) => p.length === 10 || p.length === 11, "Telefone/WhatsApp inválido (inclua o DDD).");
+
+/** Cadastro do cliente: nome, e-mail e telefone. */
+export const customerRegisterSchema = z.object({
   name: z.string().trim().min(3, "Informe seu nome completo.").max(120)
     .refine((n) => n.split(/\s+/).length >= 2, "Informe nome e sobrenome."),
   email: z.string().trim().toLowerCase().email("E-mail inválido.").max(160),
-  phone: z.string().transform(onlyDigits)
-    .refine((p) => p.length >= 10 && p.length <= 13, "Telefone/WhatsApp inválido (inclua o DDD)."),
+  phone: phoneSchema,
+});
+
+/** Login do cliente: apenas e-mail OU telefone. */
+export const customerLoginSchema = z.object({
+  identifier: z.string().trim().min(1, "Informe seu e-mail ou telefone.").max(160),
+}).transform(({ identifier }, ctx) => {
+  if (identifier.includes("@")) {
+    const email = identifier.toLowerCase();
+    if (!z.string().email().safeParse(email).success) {
+      ctx.addIssue({ code: "custom", message: "E-mail inválido." });
+      return z.NEVER;
+    }
+    return { email } as { email: string; phone?: undefined };
+  }
+  const phone = normalizePhone(identifier);
+  if (phone.length !== 10 && phone.length !== 11) {
+    ctx.addIssue({ code: "custom", message: "Informe um e-mail ou telefone com DDD válido." });
+    return z.NEVER;
+  }
+  return { phone } as { phone: string; email?: undefined };
 });
 
 const currentYear = new Date().getFullYear();
@@ -92,7 +124,7 @@ export const manualBlockSchema = z.object({
   /** null = bloquear o horário inteiro; "auto" = atribuir automaticamente */
   lubricatorId: z.union([z.string().uuid(), z.literal("auto"), z.null()]),
   walkInName: z.string().trim().max(120).optional(),
-  walkInPhone: z.string().transform(onlyDigits).optional(),
+  walkInPhone: z.string().transform(normalizePhone).optional(),
   vehicle: vehicleSchema.partial().optional(),
   services: z.array(z.string()).max(10).optional(),
   prefersPetronas: z.boolean().optional(),

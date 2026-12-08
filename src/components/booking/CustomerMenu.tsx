@@ -19,8 +19,9 @@ export function CustomerMenu() {
   if (customer === undefined) return <span className="h-9 w-24" />;
   if (!customer)
     return (
-      <Link href="/entrar?next=/meus-agendamentos" className="rounded-xl px-3 py-2 text-sm font-semibold text-white hover:bg-white/10">
-        Meus agendamentos
+      <Link href="/entrar?next=/meus-agendamentos" className="whitespace-nowrap rounded-xl px-3 py-2 text-sm font-semibold text-white hover:bg-white/10">
+        <span className="sm:hidden">Entrar</span>
+        <span className="hidden sm:inline">Meus agendamentos</span>
       </Link>
     );
   return (

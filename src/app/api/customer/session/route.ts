@@ -1,35 +1,36 @@
 import { prisma } from "@/lib/db";
 import { clearCustomerSession, getCustomerSession, setCustomerSession } from "@/lib/auth";
 import { handle, HttpError, json, parseBody } from "@/lib/http";
+import { assertRateLimit, clientIp } from "@/lib/rate-limit";
 import { customerLoginSchema } from "@/lib/validators";
+
+const publicCustomer = { id: true, name: true, email: true, phone: true } as const;
 
 /** Cliente identificado (ou null). */
 export const GET = handle(async () => {
   const s = await getCustomerSession();
   if (!s) return json({ customer: null });
-  const customer = await prisma.customer.findUnique({ where: { id: s.sub }, select: { id: true, name: true, email: true, phone: true } });
+  const customer = await prisma.customer.findUnique({ where: { id: s.sub }, select: publicCustomer });
   return json({ customer });
 });
 
-/**
- * Login sem senha: cria o cadastro ou identifica o cliente existente.
- * Se o e-mail já existe, o telefone precisa conferir com o cadastro.
- */
+/** Login sem senha: apenas e-mail OU telefone de um cadastro existente. */
 export const POST = handle(async (req: Request) => {
-  const data = await parseBody(req, customerLoginSchema);
-  const existing = await prisma.customer.findUnique({ where: { email: data.email } });
-  let customer;
-  if (existing) {
-    const norm = (p: string) => p.replace(/^55(?=\d{10,11}$)/, "");
-    if (norm(existing.phone) !== norm(data.phone)) {
-      throw new HttpError(403, "O telefone informado não confere com o cadastro deste e-mail.", "PHONE_MISMATCH");
-    }
-    customer = await prisma.customer.update({ where: { id: existing.id }, data: { name: data.name } });
-  } else {
-    customer = await prisma.customer.create({ data });
+  assertRateLimit(`customer-login:${clientIp(req)}`, 10, 60_000);
+  const { email, phone } = await parseBody(req, customerLoginSchema);
+  const customer = await prisma.customer.findUnique({
+    where: email ? { email } : { phone: phone! },
+    select: publicCustomer,
+  });
+  if (!customer) {
+    throw new HttpError(
+      404,
+      email ? "Não encontramos cadastro com este e-mail." : "Não encontramos cadastro com este telefone.",
+      "CUSTOMER_NOT_FOUND",
+    );
   }
   await setCustomerSession(customer.id);
-  return json({ customer: { id: customer.id, name: customer.name, email: customer.email, phone: customer.phone } });
+  return json({ customer });
 });
 
 export const DELETE = handle(async () => {

@@ -28,7 +28,7 @@ export default function HomePage() {
         </div>
       </section>
 
-      <section className="mx-auto -mt-8 grid max-w-5xl gap-3 px-4 sm:grid-cols-3">
+      <section className="relative z-10 mx-auto -mt-8 grid max-w-5xl gap-3 px-4 sm:grid-cols-3">
         {[
           { icon: Timer, title: "Atendimento em 1h", text: "Horários de hora em hora, das 06h às 22h em dias úteis." },
           { icon: Wrench, title: "Serviço completo", text: "Óleo, filtros de óleo, combustível, ar e ar-condicionado." },

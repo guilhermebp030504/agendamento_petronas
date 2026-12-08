@@ -11,7 +11,7 @@ export function Logo({ dark = false, className, subtitle = "Centro Automotivo" }
       </svg>
       <span className="leading-none">
         <span className={clsx("display block text-xl", dark ? "text-white" : "text-ink-950")}>Petronas</span>
-        <span className={clsx("block text-[10px] font-semibold uppercase tracking-[0.2em]", dark ? "text-brand-300" : "text-brand-700")}>{subtitle}</span>
+        <span className={clsx("block whitespace-nowrap text-[10px] font-semibold uppercase tracking-[0.2em]", dark ? "text-brand-300" : "text-brand-700")}>{subtitle}</span>
       </span>
     </span>
   );
