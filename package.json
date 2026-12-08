@@ -12,10 +12,12 @@
     "db:migrate": "prisma migrate dev && prisma generate",
     "db:deploy": "prisma migrate deploy",
     "db:seed": "prisma db seed",
-    "db:reset": "prisma migrate reset && prisma db seed",
+    "db:reset": "prisma migrate reset && prisma generate && prisma db seed",
     "postinstall": "prisma generate",
     "db:generate": "prisma generate",
-    "db:setup": "prisma migrate deploy && prisma db seed"
+    "db:setup": "prisma migrate deploy && prisma generate && prisma db seed",
+    "predev": "prisma generate",
+    "prebuild": "prisma generate"
   },
   "dependencies": {
     "@date-fns/tz": "^1.5.0",

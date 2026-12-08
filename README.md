@@ -30,7 +30,8 @@ Outros scripts: `npm test` (testes do motor de disponibilidade), `npm run lint` 
 - A URL de conexão **não fica mais no `schema.prisma`**. O Migrate lê `DATABASE_URL` em `prisma.config.ts` (que também define o caminho das migrations e o comando de seed).
 - Em runtime, o `PrismaClient` conecta pelo driver adapter `@prisma/adapter-pg` (`src/lib/db.ts`).
 - O client é gerado em `src/generated/prisma` (pasta ignorada pelo git) e importado como `@/generated/prisma/client`.
-- `migrate dev` e `migrate reset` não rodam mais `generate` nem o seed automaticamente. Os scripts `db:migrate` e `db:reset` já encadeiam esses passos.
+- `migrate dev`, `migrate deploy` e `migrate reset` não rodam mais `generate` nem o seed automaticamente. Por isso, `npm run dev`, `npm run build` e os scripts `db:*` regeneram o client antes de rodar.
+- Se aparecer um erro de validação do Prisma depois de um `git pull` (por exemplo, "needs at least one of `id` or `email`"), o client está desatualizado. Rode `npx prisma generate` e reinicie o servidor.
 
 ## Regras de negócio (motor de disponibilidade)
 
