@@ -2,13 +2,16 @@
 // Todas as datas/horas absolutas são armazenadas como timestamptz (UTC).
 // Horários "de relógio" (turnos, funcionamento) são strings "HH:mm" no fuso da loja.
 
+// Prisma 7: a URL de conexão fica em prisma.config.ts (Migrate) e o
+// PrismaClient conecta via driver adapter (@prisma/adapter-pg) — ver src/lib/db.ts.
 generator client {
-  provider = "prisma-client-js"
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "esm"
 }
 
 datasource db {
   provider = "postgresql"
-  url      = env("DATABASE_URL")
 }
 
 enum AppointmentType {

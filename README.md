@@ -2,7 +2,7 @@
 
 Plataforma de agendamento de troca de óleo para carros e motos, com uma área pública (mobile-first) para clientes e um painel restrito para os funcionários.
 
-**Stack:** Next.js 15 (App Router) + TypeScript + Tailwind CSS v4 · PostgreSQL 16 + Prisma 6 · JWT (`jose`) em cookie HttpOnly · bcrypt · SSE · Vitest.
+**Stack:** Next.js 15 (App Router) + TypeScript + Tailwind CSS v4 · PostgreSQL 16 + Prisma 7 (driver adapter `@prisma/adapter-pg`) · JWT (`jose`) em cookie HttpOnly · bcrypt · SSE · Vitest.
 
 ## Como rodar localmente
 
@@ -10,10 +10,9 @@ Pré-requisitos: Node.js 20+ e Docker.
 
 ```bash
 cp .env.example .env            # ajuste JWT_SECRET (openssl rand -base64 48)
-npm install
+npm install                     # também gera o Prisma Client (postinstall)
 npm run db:up                   # PostgreSQL via docker compose
-npx prisma migrate deploy       # cria as tabelas
-npm run db:seed                 # admin + 2 lubrificadores + horários + serviços
+npm run db:setup                # aplica as migrations + seed (admin, 2 lubrificadores, horários, serviços)
 npm run dev                     # http://localhost:3000
 ```
 
@@ -24,7 +23,14 @@ npm run dev                     # http://localhost:3000
 
 > **Troque a senha do admin padrão** antes de ir para produção. Para isso, altere `ADMIN_SEED_*` antes do seed ou atualize o hash na tabela `admins`.
 
-Outros scripts: `npm test` (testes do motor de disponibilidade), `npm run lint` (checagem de tipos), `npm run build` / `npm start` (produção), `npm run db:reset` (recria o banco).
+Outros scripts: `npm test` (testes do motor de disponibilidade), `npm run lint` (checagem de tipos), `npm run build` / `npm start` (produção), `npm run db:migrate` (nova migration + generate), `npm run db:reset` (recria o banco e roda o seed).
+
+### Prisma 7
+
+- A URL de conexão **não fica mais no `schema.prisma`**. O Migrate lê `DATABASE_URL` em `prisma.config.ts` (que também define o caminho das migrations e o comando de seed).
+- Em runtime, o `PrismaClient` conecta pelo driver adapter `@prisma/adapter-pg` (`src/lib/db.ts`).
+- O client é gerado em `src/generated/prisma` (pasta ignorada pelo git) e importado como `@/generated/prisma/client`.
+- `migrate dev` e `migrate reset` não rodam mais `generate` nem o seed automaticamente. Os scripts `db:migrate` e `db:reset` já encadeiam esses passos.
 
 ## Regras de negócio (motor de disponibilidade)
 
@@ -49,6 +55,7 @@ O cliente pode agendar com até 30 dias de antecedência (`BOOKING_WINDOW_DAYS`)
 
 ```
 prisma/                 schema, migrations (com CHECKs e índices parciais) e seed
+prisma.config.ts        configuração do Prisma 7 (URL, migrations, seed)
 src/lib/availability.ts motor de disponibilidade (puro)
 src/lib/scheduling.ts   carga do banco + reserva transacional
 src/lib/time.ts         conversões de fuso da loja

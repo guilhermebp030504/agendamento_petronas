@@ -3,7 +3,7 @@
  * disponibilidade e realiza reservas de forma transacional (sem overbooking).
  */
 import "server-only";
-import { Prisma } from "@prisma/client";
+import { Prisma } from "@/generated/prisma/client";
 import { prisma, type Db } from "./db";
 import {
   computeDaySlots,
@@ -24,15 +24,28 @@ export const BOOKING_WINDOW_DAYS = 30;
 async function loadContext(db: Db, from: string, to: string) {
   const start = storeDayRangeUtc(from).start;
   const end = storeDayRangeUtc(to).end;
-  const [weekly, exceptions, lubricators, bookings] = await Promise.all([
-    db.storeHours.findMany(),
-    db.storeHourException.findMany({ where: { date: { gte: dateStrToDbDate(from), lte: dateStrToDbDate(to) } } }),
-    db.lubricator.findMany({ where: { active: true }, include: { shifts: true }, orderBy: { name: "asc" } }),
-    db.appointment.findMany({
-      where: { status: "SCHEDULED", startsAt: { gte: start, lt: end } },
-      select: { id: true, lubricatorId: true, startsAt: true },
-    }),
-  ]);
+  const queries = [
+    () => db.storeHours.findMany(),
+    () => db.storeHourException.findMany({ where: { date: { gte: dateStrToDbDate(from), lte: dateStrToDbDate(to) } } }),
+    () => db.lubricator.findMany({ where: { active: true }, include: { shifts: true }, orderBy: { name: "asc" } }),
+    () =>
+      db.appointment.findMany({
+        where: { status: "SCHEDULED", startsAt: { gte: start, lt: end } },
+        select: { id: true, lubricatorId: true, startsAt: true },
+      }),
+  ] as const;
+  // Fora de transação: consultas em paralelo (pool). Dentro de uma transação a
+  // conexão é única, então executamos em sequência (o pg não aceita queries concorrentes no mesmo client).
+  type R = [Awaited<ReturnType<(typeof queries)[0]>>, Awaited<ReturnType<(typeof queries)[1]>>, Awaited<ReturnType<(typeof queries)[2]>>, Awaited<ReturnType<(typeof queries)[3]>>];
+  let results: R;
+  if (db === prisma) {
+    results = (await Promise.all(queries.map((q) => q()))) as R;
+  } else {
+    const out: unknown[] = [];
+    for (const q of queries) out.push(await q());
+    results = out as R;
+  }
+  const [weekly, exceptions, lubricators, bookings] = results;
   const weeklyMap = new Map(weekly.map((w) => [w.weekday, w]));
   const excMap = new Map(exceptions.map((e) => [dbDateToStr(e.date), e]));
   return { weeklyMap, excMap, lubricators, bookings };
@@ -95,7 +108,7 @@ export async function getCalendar(from: string, days: number, mode: Mode, exclud
  * advisory lock do slot — duas reservas simultâneas no mesmo horário são
  * serializadas, e o índice único parcial é a última barreira.
  */
-export async function reserveSlot<T>(
+export async function reserveSlot(
   params: {
     startsAt: Date;
     mode: Mode;
@@ -103,8 +116,9 @@ export async function reserveSlot<T>(
     lubricatorId?: string | null | "FULL_BLOCK";
     excludeAppointmentId?: string;
   },
-  write: (tx: Prisma.TransactionClient, lubricatorId: string | null) => Promise<T>,
-): Promise<T> {
+  /** Grava dentro da transação e devolve o id (sem `include`: ver comentário abaixo). */
+  write: (tx: Prisma.TransactionClient, lubricatorId: string | null) => Promise<{ id: string }>,
+): Promise<AppointmentWithRelations> {
   const { startsAt, mode } = params;
   if (startsAt.getUTCMinutes() !== 0 || startsAt.getUTCSeconds() !== 0 || startsAt.getUTCMilliseconds() !== 0) {
     throw new HttpError(422, "Os agendamentos são feitos apenas em horas cheias.");
@@ -115,7 +129,7 @@ export async function reserveSlot<T>(
     if (date > limit) throw new HttpError(422, `Agendamentos com até ${BOOKING_WINDOW_DAYS} dias de antecedência.`);
   }
 
-  return prisma.$transaction(
+  const { id } = await prisma.$transaction(
     async (tx) => {
       // Lock por slot (chave = hora desde epoch). Liberado ao fim da transação.
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(${Math.floor(startsAt.getTime() / 3_600_000)}::bigint)`;
@@ -161,6 +175,9 @@ export async function reserveSlot<T>(
     },
     { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted, timeout: 10_000 },
   );
+  // Relações são carregadas após o commit: com driver adapters, um `include` dentro da
+  // transação faz o Prisma disparar consultas concorrentes na mesma conexão do pg.
+  return prisma.appointment.findUniqueOrThrow({ where: { id }, include: appointmentInclude });
 }
 
 /** Resolve códigos de serviço garantindo que a troca de óleo (padrão) esteja incluída. */

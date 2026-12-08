@@ -26,7 +26,7 @@ export const PATCH = handle(async (req: Request, { params }: Ctx) => {
   const updated = await reserveSlot(
     { startsAt, mode: "customer", lubricatorId: data.lubricatorId ?? null, excludeAppointmentId: appt.id },
     (tx, lubricatorId) =>
-      tx.appointment.update({ where: { id: appt.id }, data: { startsAt, lubricatorId }, include: appointmentInclude }),
+      tx.appointment.update({ where: { id: appt.id }, data: { startsAt, lubricatorId }, select: { id: true } }),
   );
 
   publishAdminEvent({

@@ -78,7 +78,7 @@ export const POST = handle(async (req: Request) => {
           notes: data.notes || null,
           services: { create: serviceIds.map((serviceId) => ({ serviceId })) },
         },
-        include: appointmentInclude,
+        select: { id: true },
       }),
   );
 

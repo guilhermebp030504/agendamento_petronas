@@ -64,7 +64,7 @@ export const PATCH = handle(async (req: Request, { params }: Ctx) => {
       lubricatorId: appt.type === "MANUAL_BLOCK" && !appt.lubricatorId ? "FULL_BLOCK" : (body.lubricatorId ?? null),
       excludeAppointmentId: id,
     },
-    (tx, lubricatorId) => tx.appointment.update({ where: { id }, data: { startsAt, lubricatorId }, include: appointmentInclude }),
+    (tx, lubricatorId) => tx.appointment.update({ where: { id }, data: { startsAt, lubricatorId }, select: { id: true } }),
   );
   publishAdminEvent({
     type: "appointment.updated",
