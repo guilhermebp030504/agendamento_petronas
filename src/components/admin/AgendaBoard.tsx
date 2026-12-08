@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
-  Ban, Bike, CalendarCheck2, Car, ChevronLeft, ChevronRight, Coffee, Droplets, FileText, LayoutGrid, List, Lock, Plus, UserRound,
+  Ban, Bike, CalendarCheck2, Car, ChevronLeft, ChevronRight, Clock, Coffee, Droplets, FileText, Filter, LayoutGrid, List, Lock, Plus, UserRound,
 } from "lucide-react";
 import { Avatar, Badge, Button, Card, cn, EmptyState, Input, Spinner } from "@/components/ui";
 import { api } from "@/lib/api-client";
@@ -51,6 +51,9 @@ export function AgendaBoard() {
   const [selected, setSelected] = useState<SerializedAppointment | null>(null);
   const [creating, setCreating] = useState<{ startsAt?: string; lubricatorId?: string } | null>(null);
   const [now, setNow] = useState(() => Date.now());
+  /** Lubrificadores ocultos pelo filtro (novos cadastros aparecem por padrão). */
+  const [hidden, setHidden] = useState<Set<string>>(new Set());
+  const [onlyOnShift, setOnlyOnShift] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -75,11 +78,58 @@ export function AgendaBoard() {
   }, [load]);
 
   useEffect(() => {
-    try { const v = localStorage.getItem("pt_agenda_view"); if (v === "list" || v === "grid") setView(v); } catch {}
+    try {
+      const v = localStorage.getItem("pt_agenda_view");
+      if (v === "list" || v === "grid") setView(v);
+      setHidden(new Set(JSON.parse(localStorage.getItem("pt_agenda_hidden") ?? "[]")));
+      setOnlyOnShift(localStorage.getItem("pt_agenda_only_shift") === "1");
+    } catch {}
   }, []);
 
-  const active = useMemo(() => data?.appointments.filter((a) => a.status !== "CANCELED") ?? [], [data]);
-  const canceled = useMemo(() => data?.appointments.filter((a) => a.status === "CANCELED") ?? [], [data]);
+  function saveHidden(next: Set<string>) {
+    setHidden(next);
+    try { localStorage.setItem("pt_agenda_hidden", JSON.stringify([...next])); } catch {}
+  }
+  function toggleOnlyOnShift() {
+    setOnlyOnShift((v) => {
+      try { localStorage.setItem("pt_agenda_only_shift", v ? "0" : "1"); } catch {}
+      return !v;
+    });
+  }
+
+  const allActive = useMemo(() => data?.appointments.filter((a) => a.status !== "CANCELED") ?? [], [data]);
+
+  /** Todos os lubrificadores do dia (inclui inativos que ainda têm atendimento). */
+  const allColumns = useMemo(() => {
+    if (!data) return [];
+    const cols = [...data.lubricators];
+    const known = new Set(cols.map((c) => c.id));
+    for (const a of allActive) {
+      if (a.lubricator && !known.has(a.lubricator.id)) {
+        known.add(a.lubricator.id);
+        cols.push({ ...a.lubricator, shift: null });
+      }
+    }
+    return cols;
+  }, [data, allActive]);
+
+  const apptCount = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const a of allActive) if (a.lubricatorId) m.set(a.lubricatorId, (m.get(a.lubricatorId) ?? 0) + 1);
+    return m;
+  }, [allActive]);
+
+  const columns = useMemo(
+    () => allColumns.filter((c) => !hidden.has(c.id) && (!onlyOnShift || c.shift || apptCount.has(c.id))),
+    [allColumns, hidden, onlyOnShift, apptCount],
+  );
+  const visibleIds = useMemo(() => new Set(columns.map((c) => c.id)), [columns]);
+  const filtering = columns.length !== allColumns.length;
+
+  /** Bloqueios do horário inteiro (sem lubrificador) sempre aparecem. */
+  const inFilter = useCallback((a: SerializedAppointment) => !a.lubricatorId || visibleIds.has(a.lubricatorId), [visibleIds]);
+  const active = useMemo(() => allActive.filter(inFilter), [allActive, inFilter]);
+  const canceled = useMemo(() => data?.appointments.filter((a) => a.status === "CANCELED" && inFilter(a)) ?? [], [data, inFilter]);
 
   const stats = useMemo(() => {
     const online = active.filter((a) => a.type === "ONLINE");
@@ -88,22 +138,10 @@ export function AgendaBoard() {
       online: online.length,
       done: active.filter((a) => a.status === "COMPLETED").length,
       quotes: online.filter((a) => a.wantsQuote && a.status === "SCHEDULED").length,
-      free: data?.slots.reduce((n, s) => n + (s.available ? s.remaining : 0), 0) ?? 0,
+      // vagas dos lubrificadores visíveis, respeitando a capacidade do horário
+      free: data?.slots.reduce((n, s) => n + (s.available ? Math.min(s.remaining, s.freeLubricators.filter((l) => visibleIds.has(l.id)).length) : 0), 0) ?? 0,
     };
-  }, [active, data]);
-
-  const columns = useMemo(() => {
-    if (!data) return [];
-    const cols = [...data.lubricators];
-    const known = new Set(cols.map((c) => c.id));
-    for (const a of active) {
-      if (a.lubricator && !known.has(a.lubricator.id)) {
-        known.add(a.lubricator.id);
-        cols.push({ ...a.lubricator, shift: null });
-      }
-    }
-    return cols;
-  }, [data, active]);
+  }, [active, data, visibleIds]);
 
   return (
     <div className="mx-auto max-w-7xl">
@@ -130,6 +168,46 @@ export function AgendaBoard() {
 
       <h1 className="display mt-5 text-3xl text-ink-950">{cap(fmtDateStr(date, { weekday: "long", day: "2-digit", month: "long" }))}</h1>
 
+      {/* Filtro por lubrificador */}
+      {data && allColumns.length > 0 && (
+        <div className="mt-4 flex flex-col gap-2 lg:flex-row lg:items-center">
+          <span className="flex shrink-0 items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-gray-500">
+            <Filter className="size-3.5" /> Lubrificadores
+            <span className="normal-case tracking-normal text-gray-400">({columns.length} de {allColumns.length})</span>
+          </span>
+          <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 lg:mx-0 lg:flex-wrap lg:px-0">
+            <button onClick={() => saveHidden(new Set())}
+              className={cn("shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold ring-1 transition",
+                hidden.size === 0 ? "bg-ink-950 text-white ring-ink-950" : "bg-white text-gray-600 ring-gray-300 hover:ring-gray-400")}>
+              Todos
+            </button>
+            {allColumns.map((l) => {
+              const on = !hidden.has(l.id);
+              const count = apptCount.get(l.id) ?? 0;
+              return (
+                <button key={l.id}
+                  onClick={() => { const n = new Set(hidden); if (on) n.add(l.id); else n.delete(l.id); saveHidden(n); }}
+                  onDoubleClick={() => saveHidden(new Set(allColumns.filter((c) => c.id !== l.id).map((c) => c.id)))}
+                  title="Clique para mostrar/ocultar · duplo clique para ver só este"
+                  aria-pressed={on}
+                  className={cn("flex shrink-0 items-center gap-2 rounded-full py-1 pl-1 pr-3 text-xs font-semibold ring-1 transition",
+                    on ? "bg-brand-50 text-brand-900 ring-brand-300" : "bg-white text-gray-400 ring-gray-200 opacity-70 hover:opacity-100")}>
+                  <Avatar src={l.photoUrl} name={l.name} size={24} className={cn(!on && "grayscale")} />
+                  {l.name}
+                  {count > 0 && <span className={cn("rounded-full px-1.5 text-[10px]", on ? "bg-brand-500 text-white" : "bg-gray-200 text-gray-500")}>{count}</span>}
+                  {!l.shift && <span className="text-[10px] font-normal text-gray-400">folga</span>}
+                </button>
+              );
+            })}
+            <button onClick={toggleOnlyOnShift} aria-pressed={onlyOnShift}
+              className={cn("flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold ring-1 transition",
+                onlyOnShift ? "bg-amber-100 text-amber-900 ring-amber-300" : "bg-white text-gray-600 ring-gray-300 hover:ring-gray-400")}>
+              <Clock className="size-3.5" /> Só quem tem escala no dia
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Indicadores */}
       <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-5">
         {[
@@ -151,6 +229,10 @@ export function AgendaBoard() {
           <div className="flex justify-center py-20"><Spinner /></div>
         ) : !data.hours.isOpen || data.slots.length === 0 ? (
           <EmptyState icon={<Lock className="size-8" />} title="Loja fechada nesta data">{data.hours.exceptionReason}</EmptyState>
+        ) : columns.length === 0 ? (
+          <EmptyState icon={<Filter className="size-8" />} title="Nenhum lubrificador selecionado no filtro">
+            <button onClick={() => { saveHidden(new Set()); if (onlyOnShift) toggleOnlyOnShift(); }} className="font-semibold text-brand-700 hover:underline">Mostrar todos</button>
+          </EmptyState>
         ) : view === "grid" ? (
           <Card className="overflow-x-auto">
             <table className="w-full min-w-[640px] border-collapse text-sm">
@@ -158,7 +240,7 @@ export function AgendaBoard() {
                 <tr className="border-b border-gray-200 bg-gray-50">
                   <th className="sticky left-0 z-10 w-20 bg-gray-50 p-3 text-left text-xs font-semibold uppercase text-gray-500">Hora</th>
                   {columns.map((l) => (
-                    <th key={l.id} className="p-3 text-left">
+                    <th key={l.id} className="min-w-[200px] p-3 text-left">
                       <div className="flex items-center gap-2">
                         <Avatar src={l.photoUrl} name={l.name} size={32} />
                         <div>
@@ -227,7 +309,7 @@ export function AgendaBoard() {
         ) : (
           <div className="space-y-2">
             {active.length === 0 ? (
-              <EmptyState icon={<CalendarCheck2 className="size-8" />} title="Nenhum atendimento neste dia" />
+              <EmptyState icon={<CalendarCheck2 className="size-8" />} title={filtering ? "Nenhum atendimento para os lubrificadores filtrados" : "Nenhum atendimento neste dia"} />
             ) : (
               active.map((a) => <ApptCard key={a.id} appt={a} now={now} wide onClick={() => setSelected(a)} />)
             )}

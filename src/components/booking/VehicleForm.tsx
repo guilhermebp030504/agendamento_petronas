@@ -16,7 +16,7 @@ export function guessEngine(model: string): string {
 
 export function VehicleForm({ value, onChange, errors = {} }: { value: VehicleData; onChange: (v: VehicleData) => void; errors?: Record<string, string> }) {
   const [mode, setMode] = useState<"fipe" | "manual">(value.brand && !value.fipe?.modelCode ? "manual" : "fipe");
-  const [fipeDown, setFipeDown] = useState(false);
+  const [fipeDown, setFipeDown] = useState<string | null>(null);
   const [brands, setBrands] = useState<ComboItem[]>([]);
   const [models, setModels] = useState<ComboItem[]>([]);
   const [years, setYears] = useState<YearItem[]>([]);
@@ -24,9 +24,15 @@ export function VehicleForm({ value, onChange, errors = {} }: { value: VehicleDa
   const kind = value.type === "CAR" ? "carros" : "motos";
   const set = (patch: Partial<VehicleData>) => onChange({ ...value, ...patch });
 
-  function failFipe() {
-    setFipeDown(true);
+  function failFipe(e?: unknown) {
+    setFipeDown((e as Error)?.message || "A consulta à Tabela FIPE está indisponível no momento.");
     setMode("manual");
+  }
+
+  function retryFipe() {
+    setFipeDown(null);
+    onChange({ type: value.type, brand: "", model: "", year: "", engine: "" });
+    setMode("fipe");
   }
 
   useEffect(() => {
@@ -75,9 +81,10 @@ export function VehicleForm({ value, onChange, errors = {} }: { value: VehicleDa
       </div>
 
       {fipeDown && mode === "manual" && (
-        <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800 ring-1 ring-amber-200">
-          A consulta à Tabela FIPE está indisponível no momento. Preencha os dados do veículo manualmente.
-        </p>
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-800 ring-1 ring-amber-200">
+          <span>{fipeDown} Você pode continuar preenchendo manualmente.</span>
+          <button type="button" onClick={retryFipe} className="font-semibold text-amber-900 underline">Tentar a FIPE novamente</button>
+        </div>
       )}
 
       {mode === "fipe" ? (
@@ -139,7 +146,7 @@ export function VehicleForm({ value, onChange, errors = {} }: { value: VehicleDa
             </Field>
           </div>
           {!fipeDown && (
-            <button type="button" onClick={() => { onChange({ type: value.type, brand: "", model: "", year: "", engine: "" }); setMode("fipe"); }}
+            <button type="button" onClick={retryFipe}
               className="flex items-center gap-1.5 text-sm font-semibold text-brand-700 hover:underline">
               <Search className="size-4" /> Buscar na Tabela FIPE
             </button>

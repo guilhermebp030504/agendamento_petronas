@@ -73,6 +73,7 @@ export const POST = handle(async (req: Request) => {
           vehicleModel: v?.model || null,
           vehicleYear: v?.year ?? null,
           vehicleEngine: v?.engine || null,
+          fipeCodes: v?.fipe ?? undefined,
           prefersPetronas: data.prefersPetronas ?? false,
           wantsQuote: data.wantsQuote ?? false,
           notes: data.notes || null,

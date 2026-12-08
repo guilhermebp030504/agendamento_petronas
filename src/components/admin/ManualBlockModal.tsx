@@ -5,7 +5,8 @@ import { Ban, Check, UserPlus } from "lucide-react";
 import { Button, cn, Field, Input, Modal, Select, Spinner, Toggle } from "@/components/ui";
 import { api } from "@/lib/api-client";
 import { maskPhone } from "@/lib/format";
-import type { ServiceItem, Slot } from "@/lib/types";
+import type { ServiceItem, Slot, VehicleData } from "@/lib/types";
+import { VehicleForm } from "@/components/booking/VehicleForm";
 
 type Kind = "walkin" | "block";
 
@@ -24,7 +25,9 @@ export function ManualBlockModal({ date, initial, onClose, onCreated }: {
   const [services, setServices] = useState<ServiceItem[]>([]);
   const [startsAt, setStartsAt] = useState(initial.startsAt ?? "");
   const [lub, setLub] = useState<string>(initial.lubricatorId ?? "auto");
-  const [form, setForm] = useState({ name: "", phone: "", type: "CAR", brand: "", model: "", year: "", engine: "", notes: "" });
+  const [form, setForm] = useState({ name: "", phone: "", notes: "" });
+  const [vehicle, setVehicle] = useState<VehicleData>({ type: "CAR", brand: "", model: "", year: "", engine: "" });
+  const [showVehicle, setShowVehicle] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set(["OIL_CHANGE"]));
   const [petronas, setPetronas] = useState(false);
   const [quote, setQuote] = useState(false);
@@ -51,7 +54,7 @@ export function ManualBlockModal({ date, initial, onClose, onCreated }: {
     if (!fullBlock && !chosen?.available) return toast.error("Não há lubrificador livre neste horário.");
     setBusy(true);
     try {
-      const hasVehicle = kind === "walkin" && form.brand.trim();
+      const hasVehicle = kind === "walkin" && showVehicle && vehicle.brand.trim();
       await api("/api/admin/appointments", {
         method: "POST",
         json: {
@@ -60,8 +63,9 @@ export function ManualBlockModal({ date, initial, onClose, onCreated }: {
           walkInName: kind === "walkin" ? form.name || undefined : undefined,
           walkInPhone: kind === "walkin" && form.phone ? form.phone : undefined,
           vehicle: hasVehicle ? {
-            type: form.type, brand: form.brand, model: form.model || undefined,
-            year: form.year ? Number(form.year) : undefined, engine: form.engine || undefined,
+            type: vehicle.type, brand: vehicle.brand, model: vehicle.model || undefined,
+            year: vehicle.year ? Number(vehicle.year) : undefined, engine: vehicle.engine || undefined,
+            fipe: vehicle.fipe,
           } : undefined,
           services: kind === "walkin" ? [...selected] : undefined,
           prefersPetronas: kind === "walkin" ? petronas : undefined,
@@ -79,7 +83,7 @@ export function ManualBlockModal({ date, initial, onClose, onCreated }: {
   }
 
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
-    setForm({ ...form, [k]: k === "phone" ? maskPhone(e.target.value) : k === "year" ? e.target.value.replace(/\D/g, "").slice(0, 4) : e.target.value });
+    setForm({ ...form, [k]: k === "phone" ? maskPhone(e.target.value) : e.target.value });
 
   return (
     <Modal open onClose={onClose} title="Presencial / Bloqueio" size="lg">
@@ -121,15 +125,23 @@ export function ManualBlockModal({ date, initial, onClose, onCreated }: {
               <Field label="Nome do cliente (opcional)"><Input value={form.name} onChange={set("name")} /></Field>
               <Field label="Telefone (opcional)"><Input type="tel" value={form.phone} onChange={set("phone")} /></Field>
             </div>
-            <div className="grid gap-3 sm:grid-cols-5">
-              <Field label="Tipo">
-                <Select value={form.type} onChange={set("type")}><option value="CAR">Carro</option><option value="MOTORCYCLE">Moto</option></Select>
-              </Field>
-              <Field label="Marca"><Input value={form.brand} onChange={set("brand")} /></Field>
-              <Field label="Modelo"><Input value={form.model} onChange={set("model")} /></Field>
-              <Field label="Ano"><Input inputMode="numeric" value={form.year} onChange={set("year")} /></Field>
-              <Field label="Motor"><Input value={form.engine} onChange={set("engine")} /></Field>
-            </div>
+            {showVehicle ? (
+              <div className="rounded-2xl border border-gray-200 p-4">
+                <div className="mb-3 flex items-center justify-between">
+                  <span className="text-sm font-semibold text-ink-700">Veículo</span>
+                  <button type="button" className="text-xs font-semibold text-gray-500 hover:underline"
+                    onClick={() => { setShowVehicle(false); setVehicle({ type: "CAR", brand: "", model: "", year: "", engine: "" }); }}>
+                    Remover veículo
+                  </button>
+                </div>
+                <VehicleForm value={vehicle} onChange={setVehicle} />
+              </div>
+            ) : (
+              <button type="button" onClick={() => setShowVehicle(true)}
+                className="w-full rounded-xl border-2 border-dashed border-gray-200 py-3 text-sm font-semibold text-gray-500 hover:border-brand-400 hover:text-brand-700">
+                + Informar veículo (com busca na Tabela FIPE)
+              </button>
+            )}
             <div className="flex flex-wrap gap-2">
               {services.map((s) => {
                 const on = selected.has(s.code);

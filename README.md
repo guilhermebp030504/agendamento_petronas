@@ -73,7 +73,8 @@ src/middleware.ts       proteção de /admin e /api/admin (JWT)
 - Cadastro com nome, e-mail e telefone, ambos únicos. O login é sem senha e usa só o e-mail **ou** o telefone, que é aceito em qualquer formato (`(11) 91234-5678`, `+55 11 91234-5678` etc.). Se o login não achar o cadastro, a tela leva para o cadastro já preenchida.
 - Calendário de 30 dias com a contagem de horários livres e a grade de horários, mostrando o motivo de cada indisponibilidade.
 - Escolha do lubrificador (foto + nome) ou "Qualquer profissional disponível". Nesse caso, o sistema atribui o menos ocupado do dia.
-- Dados do veículo com autocompletar pela **Tabela FIPE**, via proxy `/api/fipe/*` com cache de 12h e timeout de 6s. Se a API falhar, o formulário cai para **preenchimento manual**, que também pode ser escolhido pelo usuário.
+- Dados do veículo com autocompletar pela **Tabela FIPE** (também no atendimento presencial do painel). O proxy `/api/fipe/*` usa a API v2 da Parallelum e cai para a v1 se a v2 falhar. As respostas ficam em cache por 7 dias (a tabela muda uma vez por mês) e, depois de um `429`, o proxy para de chamar a API por 30 min. Se tudo falhar, o formulário passa para o preenchimento manual e oferece "Tentar a FIPE novamente".
+  - **Cota:** a API gratuita aceita **500 requisições por dia sem token** (1000 com token), contadas pelo IP do servidor, que é o mesmo para todos os clientes. Em produção, crie um token gratuito em fipe.api.br e defina `FIPE_API_TOKEN`. Quando a cota acaba, o log mostra `[fipe] ... 429`.
 - Pergunta sobre preferência por óleo Petronas, checklist de serviços, pedido de orçamento prévio e observações.
 - "Meus agendamentos": remarcar, cancelar e ver o histórico, incluindo a KM registrada.
 
@@ -81,6 +82,7 @@ src/middleware.ts       proteção de /admin e /api/admin (JWT)
 
 - Login com bcrypt e JWT em cookie HttpOnly (12h), com limite de tentativas.
 - Agenda do dia em grade (horário × lubrificador, com turnos, intervalos e capacidade) ou em lista, mais indicadores do dia.
+- Filtro por lubrificador na agenda: mostrar ou ocultar cada um, duplo clique para ver só um, e "Só quem tem escala no dia". A escolha fica salva no navegador, e os indicadores, a grade e a lista respeitam o filtro.
 - **Notificações em tempo real:** SSE (`/api/admin/events`) e polling de segurança a cada 30s.
   - Novo agendamento online gera toast e um alerta sonoro (Web Audio API).
   - Atendimento começando em ≤ 15 min gera banner, toast e um som próprio.
